@@ -715,6 +715,26 @@ def remake_all_cpaths(silent=False):
         xbmcgui.Dialog().ok("FENtastic", "Menus and widgets remade")
 
 
+def ensure_main_menu_touch_actions():
+    main_menu_settings = (
+        "movie.main_menu",
+        "tvshow.main_menu",
+        "custom1.main_menu",
+        "custom2.main_menu",
+        "custom3.main_menu",
+    )
+    for cpath_setting in main_menu_settings:
+        xml_filename = default_xmls[cpath_setting][0]
+        xml_file = "special://skin/xml/%s.xml" % xml_filename
+        if not xbmcvfs.exists(xml_file):
+            continue
+        with xbmcvfs.File(xml_file, "r") as menu_file:
+            menu_xml = menu_file.read()
+        if "ActivateWindow(Videos," not in menu_xml or "main_menu_path" in menu_xml:
+            continue
+        CPaths(cpath_setting).remake_main_menus()
+
+
 def starting_widgets():
     window = xbmcgui.Window(10000)
     window.setProperty("fentastic.starting_widgets", "finished")

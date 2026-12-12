@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import sys
 from urllib.parse import parse_qsl
+import xbmc
 
 # from modules.logger import logger
 
@@ -14,10 +15,15 @@ def routing():
 
         return widget_monitor(params.get("list_id"))
 
-    if "actions" in mode:
+    if mode.startswith("actions"):
         from modules import actions
 
-        return exec("actions.%s(params)" % mode.split(".")[1])
+        action_name = mode.partition(".")[2]
+        action = getattr(actions, action_name, None)
+        if not action_name or not callable(action):
+            xbmc.log("FENtastic Helper: Invalid action mode: %s" % mode, xbmc.LOGERROR)
+            return
+        return action(params)
 
     if mode == "check_for_update":
         from modules.version_monitor import check_for_update
@@ -48,6 +54,11 @@ def routing():
         from modules.cpath_maker import remake_all_cpaths
 
         return remake_all_cpaths()
+
+    if mode == "ensure_main_menu_touch_actions":
+        from modules.cpath_maker import ensure_main_menu_touch_actions
+
+        return ensure_main_menu_touch_actions()
 
     if mode == "search_input":
         from modules.search_utils import SPaths
@@ -98,3 +109,8 @@ def routing():
         from modules.custom_actions import fix_black_screen
 
         return fix_black_screen()
+
+    if mode == "watch_epg_group_changes":
+        from modules.custom_actions import watch_epg_group_changes
+
+        return watch_epg_group_changes()
