@@ -44,7 +44,9 @@ main_menu_movies_xml = '\
 \n    <include name="MoviesMainMenu">\
 \n        <item>\
 \n            <label>{cpath_header}</label>\
-\n            <onclick>ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="!Skin.HasSetting(touchmode)">ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="Skin.HasSetting(touchmode)">noop</onclick>\
+\n            <property name="main_menu_path">{main_menu_path}</property>\
 \n            <property name="menu_id">$NUMBER[19000]</property>\
 \n            <thumb>icons/sidemenu/movies.png</thumb>\
 \n            <property name="id">movies</property>\
@@ -59,7 +61,9 @@ main_menu_tvshows_xml = '\
 \n    <include name="TVShowsMainMenu">\
 \n        <item>\
 \n            <label>{cpath_header}</label>\
-\n            <onclick>ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="!Skin.HasSetting(touchmode)">ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="Skin.HasSetting(touchmode)">noop</onclick>\
+\n            <property name="main_menu_path">{main_menu_path}</property>\
 \n            <property name="menu_id">$NUMBER[22000]</property>\
 \n            <thumb>icons/sidemenu/tv.png</thumb>\
 \n            <property name="id">tvshows</property>\
@@ -74,7 +78,9 @@ main_menu_custom1_xml = '\
 \n    <include name="Custom1MainMenu">\
 \n        <item>\
 \n            <label>{cpath_header}</label>\
-\n            <onclick>ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="!Skin.HasSetting(touchmode)">ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="Skin.HasSetting(touchmode)">noop</onclick>\
+\n            <property name="main_menu_path">{main_menu_path}</property>\
 \n            <property name="menu_id">$NUMBER[23000]</property>\
 \n            <thumb>icons/sidemenu/tv.png</thumb>\
 \n            <property name="id">custom1</property>\
@@ -89,7 +95,9 @@ main_menu_custom2_xml = '\
 \n    <include name="Custom2MainMenu">\
 \n        <item>\
 \n            <label>{cpath_header}</label>\
-\n            <onclick>ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="!Skin.HasSetting(touchmode)">ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="Skin.HasSetting(touchmode)">noop</onclick>\
+\n            <property name="main_menu_path">{main_menu_path}</property>\
 \n            <property name="menu_id">$NUMBER[24000]</property>\
 \n            <thumb>icons/sidemenu/tv.png</thumb>\
 \n            <property name="id">custom2</property>\
@@ -104,7 +112,9 @@ main_menu_custom3_xml = '\
 \n    <include name="Custom3MainMenu">\
 \n        <item>\
 \n            <label>{cpath_header}</label>\
-\n            <onclick>ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="!Skin.HasSetting(touchmode)">ActivateWindow(Videos,{main_menu_path},return)</onclick>\
+\n            <onclick condition="Skin.HasSetting(touchmode)">noop</onclick>\
+\n            <property name="main_menu_path">{main_menu_path}</property>\
 \n            <property name="menu_id">$NUMBER[25000]</property>\
 \n            <thumb>icons/sidemenu/tv.png</thumb>\
 \n            <property name="id">custom3</property>\
