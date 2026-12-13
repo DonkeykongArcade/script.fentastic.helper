@@ -81,14 +81,14 @@ class SPaths:
         return results
 
     def update_settings_and_reload_skin(self):
+        xbmc.executebuiltin("Skin.Reset(DatabaseStatus)")
         xbmc.executebuiltin("Skin.SetString(SearchInput,)")
         xbmc.executebuiltin("Skin.SetString(SearchInputEncoded,)")
         xbmc.executebuiltin("Skin.SetString(SearchInputTraktEncoded, 'none')")
-        xbmc.executebuiltin("Skin.SetString(DatabaseStatus, 'Empty')")
         xbmc.sleep(300)
         xbmc.executebuiltin("ReloadSkin()")
         xbmc.sleep(200)
-        xbmc.executebuiltin("SetFocus(27400)")
+        xbmc.executebuiltin("SetFocus(803)")
 
     def make_search_history_xml(self, active_spaths, event=None):
         if not self.refresh_spaths:
@@ -128,11 +128,13 @@ class SPaths:
         if xbmcgui.getCurrentWindowId() == 10000:
             xbmc.executebuiltin("ActivateWindow(1121)")
         if self.is_database_empty():
-            xbmc.executebuiltin("Skin.SetString(DatabaseStatus, 'Empty')")
+            xbmc.executebuiltin("Skin.Reset(DatabaseStatus)")
+            xbmc.executebuiltin("Skin.SetString(SearchInput,)")
+            xbmc.executebuiltin("Skin.SetString(SearchInputEncoded,)")
             xbmc.executebuiltin("Skin.SetString(SearchInputTraktEncoded, 'none')")
             xbmc.executebuiltin("ReloadSkin()")
             xbmc.sleep(200)
-            xbmc.executebuiltin("SetFocus(27400)")
+            xbmc.executebuiltin("SetFocus(803)")
         else:
             self.remake_search_history()
             xbmc.executebuiltin("Skin.Reset(DatabaseStatus)")
