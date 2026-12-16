@@ -631,12 +631,8 @@ class CPaths:
             )
 
     def reload_skin(self):
-        if window.getProperty("fentastic.clear_path_refresh") == "true":
-            return
-        window.setProperty("fentastic.clear_path_refresh", "true")
         while xbmcgui.getCurrentWindowId() == 10035:
-            xbmc.sleep(500)
-        window.setProperty("fentastic.clear_path_refresh", "")
+            xbmc.sleep(100)
         xbmc.sleep(200)
         xbmc.executebuiltin("ReloadSkin()")
         starting_widgets()
