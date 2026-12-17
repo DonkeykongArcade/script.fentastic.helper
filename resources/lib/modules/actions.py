@@ -87,6 +87,7 @@ def _wait_for_condition(condition, timeout=5):
 def show_profile_context_menu(params):
     dialog = xbmcgui.Dialog()
     xbmc.executebuiltin("Skin.SetBool(ProfileOptionsOpen)")
+    xbmc.executebuiltin("SetProperty(fentastic.dialog_focus_suppressed,true,home)")
     try:
         choice = dialog.select(
             "Profile Options",
@@ -97,7 +98,11 @@ def show_profile_context_menu(params):
             ]
         )
     finally:
-        xbmc.executebuiltin("Skin.Reset(ProfileOptionsOpen)")
+        try:
+            xbmc.sleep(250)
+        finally:
+            xbmc.executebuiltin("Skin.Reset(ProfileOptionsOpen)")
+            xbmc.executebuiltin("ClearProperty(fentastic.dialog_focus_suppressed,home)")
 
     if choice in (0, 1):
         try:
@@ -121,6 +126,19 @@ def person_search(params):
         "RunPlugin(plugin://plugin.video.fen/?mode=person_search_choice&query=%s)"
         % params["query"]
     )
+
+
+def show_power_menu(params):
+    xbmc.executebuiltin("SetProperty(fentastic.dialog_focus_suppressed,true,home)")
+    try:
+        xbmc.executebuiltin("ActivateWindow(shutdownmenu)")
+        if _wait_for_window(10111, True):
+            while xbmc.getCondVisibility("Window.IsActive(10111)"):
+                xbmc.sleep(100)
+            if xbmc.getCondVisibility("Window.IsActive(home)"):
+                xbmc.sleep(250)
+    finally:
+        xbmc.executebuiltin("ClearProperty(fentastic.dialog_focus_suppressed,home)")
 
 
 def extras(params):
