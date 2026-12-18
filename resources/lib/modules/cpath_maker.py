@@ -474,6 +474,11 @@ class CPaths:
                 ("Move down", "move_down"),
                 ("Display type", "display_type"),
             ] + choices
+            result = self.fetch_one_cpath(cpath_setting)
+            if result and "Stacked" in result.get("cpath_type", ""):
+                choices.insert(3, ("Category style", "category_display"))
+                choices.insert(4, ("Category opacity", "category_opacity"))
+                choices.insert(5, ("Category selectable", "category_selectable"))
         choice = dialog.select(
             "%s options" % self.path_type.capitalize().replace("_", " "),
             [i[0] for i in choices],
@@ -481,6 +486,60 @@ class CPaths:
         if choice == -1:
             return None
         action = choices[choice][1]
+        if action == "category_display":
+            slot = cpath_setting.split(".")[-1]
+            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
+                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            if widget_id is None:
+                return None
+            mode_setting = "CategoryWidgetMode%s" % (widget_id + int(slot))
+            current = xbmc.getInfoLabel("Skin.String(%s)" % mode_setting)
+            selected = dialog.select(
+                "Category style",
+                ["Show Icon", "Show Icon + Name"],
+                preselect=0 if current == "icon" else 1,
+            )
+            if selected >= 0:
+                value = "icon" if selected == 0 else "icon_name"
+                xbmc.executebuiltin("Skin.SetString(%s,%s)" % (mode_setting, value))
+            return None
+        if action == "category_opacity":
+            slot = cpath_setting.split(".")[-1]
+            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
+                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            if widget_id is None:
+                return None
+            opacity_setting = "CategoryWidgetOpacity%s" % (widget_id + int(slot))
+            opacity_values = ["33FFFFFF", "66FFFFFF", "99FFFFFF", "CCFFFFFF", "FFFFFFFF"]
+            opacity_labels = ["20%", "40%", "60%", "80%", "100%"]
+            current = xbmc.getInfoLabel("Skin.String(%s)" % opacity_setting)
+            selected = dialog.select(
+                "Category opacity",
+                opacity_labels,
+                preselect=opacity_values.index(current) if current in opacity_values else 2,
+            )
+            if selected >= 0:
+                xbmc.executebuiltin(
+                    "Skin.SetString(%s,%s)" % (opacity_setting, opacity_values[selected])
+                )
+            return None
+        if action == "category_selectable":
+            slot = cpath_setting.split(".")[-1]
+            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
+                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            if widget_id is None:
+                return None
+            selectable_setting = "CategoryWidgetNoClick%s" % (widget_id + int(slot))
+            current = xbmc.getCondVisibility("Skin.HasSetting(%s)" % selectable_setting)
+            selected = dialog.select(
+                "Category selectable",
+                ["Enable", "Disable"],
+                preselect=1 if current else 0,
+            )
+            if selected >= 0:
+                builtin = "Skin.Reset(%s)" if selected == 0 else "Skin.SetBool(%s)"
+                xbmc.executebuiltin(builtin % selectable_setting)
+            return None
         if action in ["move_up", "move_down"]:
             parts = cpath_setting.split(".")
             current_order = int(parts[-1])
