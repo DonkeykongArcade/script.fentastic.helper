@@ -100,6 +100,11 @@ def routing():
 
         return modify_keymap()
 
+    if mode == "scroll_home_widgets":
+        from modules.custom_actions import scroll_home_widgets
+
+        return scroll_home_widgets(_get("direction", "down"))
+
     if mode == "play_trailer":
         from modules.MDbList import play_trailer
 
