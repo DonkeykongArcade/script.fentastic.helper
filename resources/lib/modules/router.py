@@ -15,6 +15,21 @@ def routing():
 
         return widget_monitor(params.get("list_id"))
 
+    if mode == "scroll_category":
+        from modules.list_filter import scroll_to_start
+
+        return scroll_to_start(_get("list_id"))
+
+    if mode == "filter_list":
+        from modules.list_filter import ask_filter
+
+        return ask_filter(_get("list_id"))
+
+    if mode == "clear_list_filter":
+        from modules.list_filter import clear_filter
+
+        return clear_filter(_get("list_id"), focus=True)
+
     if mode.startswith("actions"):
         from modules import actions
 
@@ -99,11 +114,6 @@ def routing():
         from modules.custom_actions import modify_keymap
 
         return modify_keymap()
-
-    if mode == "scroll_home_widgets":
-        from modules.custom_actions import scroll_home_widgets
-
-        return scroll_home_widgets(_get("direction", "down"))
 
     if mode == "play_trailer":
         from modules.MDbList import play_trailer

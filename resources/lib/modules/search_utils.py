@@ -5,6 +5,7 @@ import sqlite3 as database
 import time
 from uuid import uuid4
 from modules import xmls
+from modules.list_filter import clear_filters
 from urllib.parse import quote
 from threading import Thread
 
@@ -38,6 +39,8 @@ SEARCH_RESULT_CONTAINERS = (
     27018,
     27019,
 )
+
+SEARCH_CATEGORY_LISTS = (27017, 27018, 27019)
 
 
 class SPaths:
@@ -261,6 +264,7 @@ class SPaths:
         return result[0] if result else None
 
     def open_search_window(self):
+        clear_filters(11121, SEARCH_CATEGORY_LISTS)
         self.begin_search_request()
         xbmcgui.Window(10000).clearProperty("fentastic.search_loading")
         if self.is_database_empty():
@@ -293,6 +297,7 @@ class SPaths:
             else:
                 return
         xbmcgui.Window(10000).setProperty("fentastic.search_loading", "true")
+        clear_filters(11121, SEARCH_CATEGORY_LISTS)
         encoded_search_term = quote(search_term)
         existing_spath = self.check_spath_exists(search_term)
         if existing_spath:

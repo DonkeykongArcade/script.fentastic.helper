@@ -18,6 +18,13 @@ TOUCH_KEYMAP_CONTENT = """<?xml version="1.0" encoding="UTF-8"?>
       <swipe direction="down">Down</swipe>
     </touch>
   </Home>
+  <!-- Search results (window 1121) has no scroll bar, so it needs these too -->
+  <window1121>
+    <touch>
+      <swipe direction="up">Up</swipe>
+      <swipe direction="down">Down</swipe>
+    </touch>
+  </window1121>
   <tvguide>
     <touch>
       <tap>Select</tap>
