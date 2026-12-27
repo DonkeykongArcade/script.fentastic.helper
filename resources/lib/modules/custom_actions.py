@@ -28,8 +28,8 @@ TOUCH_KEYMAP_CONTENT = """<?xml version="1.0" encoding="UTF-8"?>
   <tvguide>
     <touch>
       <tap>Select</tap>
-      <swipe direction="left">Left</swipe>
-      <swipe direction="right">Right</swipe>
+      <swipe direction="left">noop</swipe>
+      <swipe direction="right">noop</swipe>
     </touch>
   </tvguide>
 </keymap>
