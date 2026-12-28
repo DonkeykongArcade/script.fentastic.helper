@@ -84,41 +84,20 @@ def _wait_for_condition(condition, timeout=5):
     return bool(xbmc.getCondVisibility(condition))
 
 
-def show_profile_context_menu(params):
-    dialog = xbmcgui.Dialog()
-    xbmc.executebuiltin("Skin.SetBool(ProfileOptionsOpen)")
-    xbmc.executebuiltin("SetProperty(fentastic.dialog_focus_suppressed,true,home)")
+def edit_profile(params):
+    # Kodi has no built-in action that opens the current profile's editor
     try:
-        choice = dialog.select(
-            "Profile Options",
-            [
-                xbmc.getLocalizedString(20093),
-                xbmc.getLocalizedString(20065),
-                xbmc.getLocalizedString(20126),
-            ]
+        _open_current_profile_editor(params.get("setting"))
+    except (RuntimeError, ValueError, TypeError) as error:
+        xbmc.log(
+            "FENtastic Helper: Unable to open profile editor: %s" % error,
+            xbmc.LOGERROR,
         )
-    finally:
-        try:
-            xbmc.sleep(250)
-        finally:
-            xbmc.executebuiltin("Skin.Reset(ProfileOptionsOpen)")
-            xbmc.executebuiltin("ClearProperty(fentastic.dialog_focus_suppressed,home)")
-
-    if choice in (0, 1):
-        try:
-            _open_current_profile_editor("name" if choice == 0 else "image")
-        except (RuntimeError, ValueError, TypeError) as error:
-            xbmc.log(
-                "FENtastic Helper: Unable to open profile editor: %s" % error,
-                xbmc.LOGERROR,
-            )
-            dialog.notification(
-                "FENtastic",
-                "Unable to open profile settings.",
-                xbmcgui.NOTIFICATION_ERROR,
-            )
-    elif choice == 2:
-        xbmc.executebuiltin("System.LogOff")
+        xbmcgui.Dialog().notification(
+            "FENtastic",
+            "Unable to open profile settings.",
+            xbmcgui.NOTIFICATION_ERROR,
+        )
 
 
 def person_search(params):
@@ -126,19 +105,6 @@ def person_search(params):
         "RunPlugin(plugin://plugin.video.fen/?mode=person_search_choice&query=%s)"
         % params["query"]
     )
-
-
-def show_power_menu(params):
-    xbmc.executebuiltin("SetProperty(fentastic.dialog_focus_suppressed,true,home)")
-    try:
-        xbmc.executebuiltin("ActivateWindow(shutdownmenu)")
-        if _wait_for_window(10111, True):
-            while xbmc.getCondVisibility("Window.IsActive(10111)"):
-                xbmc.sleep(100)
-            if xbmc.getCondVisibility("Window.IsActive(home)"):
-                xbmc.sleep(250)
-    finally:
-        xbmc.executebuiltin("ClearProperty(fentastic.dialog_focus_suppressed,home)")
 
 
 def extras(params):

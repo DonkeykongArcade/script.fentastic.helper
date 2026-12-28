@@ -97,6 +97,13 @@ class RatingsService(xbmc.Monitor):
                 set_property("fentastic.%s" % k, v)
 
 
+try:
+    from modules.search_utils import SPaths
+
+    SPaths().refresh_search_history()
+except Exception as error:
+    logger("###FENtastic: Unable to load search history: %s" % error, 3)
+
 logger("###FENtastic: Ratings Service Started", 1)
 RatingsService().listitem_monitor()
 logger("###FENtastic: RatingsService Finished", 1)

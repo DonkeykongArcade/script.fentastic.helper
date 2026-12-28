@@ -6,8 +6,8 @@ import time
 from uuid import uuid4
 from modules import xmls
 from modules.list_filter import clear_filters
+from modules.search_history import publish
 from urllib.parse import quote
-from threading import Thread
 
 # from modules.logger import logger
 
@@ -89,9 +89,8 @@ class SPaths:
             self.dbcur.execute("DELETE FROM spath")
             self.dbcur.execute("DELETE FROM sqlite_sequence WHERE name='spath'")
             self.dbcon.commit()
-            xbmcgui.Window(10000).clearProperty("fentastic.has_search_history")
             self.make_default_xml()
-            Thread(target=self.update_settings_and_refresh_search).start()
+            self.update_settings_and_refresh_search()
 
     def fetch_all_spaths(self):
         results = self.dbcur.execute(
@@ -100,9 +99,7 @@ class SPaths:
         return results
 
     def refresh_search_history(self):
-        xbmcgui.Window(10000).setProperty(
-            "fentastic.search_history_ts", str(time.time())
-        )
+        publish(self.fetch_all_spaths())
 
     def begin_search_request(self):
         request_id = uuid4().hex
@@ -111,111 +108,77 @@ class SPaths:
         )
         return request_id
 
-    def focus_first_history_item(self, request_id):
-        if (
-            xbmcgui.getCurrentWindowId() != 11121
-            or xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-            != request_id
-        ):
-            return False
-        xbmc.executebuiltin("SetFocus(9000)")
-        for _ in range(10):
-            if xbmcgui.Window(10000).getProperty("fentastic.search_request_id") != request_id:
-                return False
-            if xbmc.getCondVisibility("Control.HasFocus(9000)"):
-                break
-            xbmc.sleep(50)
-        if xbmcgui.Window(10000).getProperty("fentastic.search_request_id") != request_id:
-            return False
-        xbmc.executebuiltin("SetFocus(9000,0,absolute)")
-        for _ in range(10):
-            if xbmcgui.Window(10000).getProperty("fentastic.search_request_id") != request_id:
-                return False
-            if xbmc.getCondVisibility("Container(9000).Position(0)"):
-                break
-            xbmc.sleep(50)
-        return (
-            xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-            == request_id
-        )
+    def show_results_when_ready(self, search_term, request_id):
+        home = xbmcgui.Window(10000)
+        monitor = xbmc.Monitor()
 
-    def wait_for_search_results(self, search_term=None, request_id=None):
-        all_containers = SEARCH_RESULT_CONTAINERS + (9000,)
+        def stale():
+            return (
+                xbmcgui.getCurrentWindowId() != 11121
+                or home.getProperty("fentastic.search_request_id") != request_id
+            )
+
+        def updating(cid):
+            return xbmc.getCondVisibility("Container(%s).IsUpdating" % cid)
+
+        # Wait for the lists to start loading
         for _ in range(30):
-            if (
-                xbmcgui.getCurrentWindowId() != 11121
-                or xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-                != request_id
-            ):
+            if stale() or any(updating(cid) for cid in SEARCH_RESULT_CONTAINERS):
                 break
-            if any(
-                xbmc.getCondVisibility(f"Container({cid}).IsUpdating")
-                for cid in SEARCH_RESULT_CONTAINERS
-            ):
-                break
-            xbmc.sleep(50)
+            if monitor.waitForAbort(0.05):
+                return
+        # Show the page as soon as the topmost list with results is ready. Lists
+        # further down carry on loading with their own spinners.
+        top = None
         for _ in range(300):
-            if (
-                xbmcgui.getCurrentWindowId() != 11121
-                or xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-                != request_id
-            ):
+            if stale():
                 break
-            if not any(
-                xbmc.getCondVisibility(f"Container({cid}).IsUpdating")
-                for cid in all_containers
-            ):
+            for cid in SEARCH_RESULT_CONTAINERS:
+                if updating(cid):
+                    break
+                if xbmc.getCondVisibility(
+                    "Integer.IsGreater(Container(%s).NumItems,0)" % cid
+                ):
+                    top = cid
+                    break
+            else:
+                break  # everything has loaded and there are no results
+            if top or monitor.waitForAbort(0.05):
                 break
-            xbmc.sleep(50)
-        history_is_current = False
-        if search_term is not None:
-            for _ in range(300):
-                if (
-                    xbmcgui.getCurrentWindowId() != 11121
-                    or xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-                    != request_id
-                ):
-                    break
-                if (
-                    not xbmc.getCondVisibility("Container(9000).IsUpdating")
-                    and xbmc.getInfoLabel("Container(9000).ListItemAbsolute(0).Label")
-                    == search_term
-                ):
-                    history_is_current = True
-                    break
-                xbmc.sleep(50)
+        if home.getProperty("fentastic.search_request_id") != request_id:
+            return
+        home.clearProperty("fentastic.search_loading")
+        # Leave focus alone if the user has already moved elsewhere
         if (
-            xbmcgui.getCurrentWindowId() == 11121
-            and search_term is not None
-            and xbmcgui.Window(10000).getProperty("fentastic.search_request_id")
-            == request_id
+            top
+            and not stale()
             and xbmc.getInfoLabel("Skin.String(SearchInput)") == search_term
+            and xbmc.getCondVisibility("Control.HasFocus(9000) | Control.HasFocus(803)")
         ):
-            if history_is_current:
-                self.focus_first_history_item(request_id)
-            if xbmcgui.Window(10000).getProperty("fentastic.search_request_id") == request_id:
-                xbmc.executebuiltin("SetFocus(2000)")
-        if xbmcgui.Window(10000).getProperty("fentastic.search_request_id") == request_id:
-            xbmcgui.Window(10000).clearProperty("fentastic.search_loading")
+            xbmc.executebuiltin("SetFocus(%s,0,absolute)" % top)
 
-    def refresh_search_results(self, search_term=None, request_id=None):
-        if xbmcgui.getCurrentWindowId() != 11121:
+    def refresh_search_results(self, search_term, request_id, same_term):
+        in_search_window = xbmcgui.getCurrentWindowId() == 11121
+        if not in_search_window:
             xbmc.executebuiltin("ActivateWindow(1121)")
         for _ in range(20):
             if xbmcgui.getCurrentWindowId() == 11121:
                 break
             xbmc.sleep(50)
-        if xbmcgui.getCurrentWindowId() == 11121:
-            window = xbmcgui.Window(11121)
-            for prop_id in (27017, 27018, 27019):
-                window.clearProperty(f"fentastic.{prop_id}.path")
-                window.clearProperty(f"fentastic.{prop_id}.label")
+        if xbmcgui.getCurrentWindowId() != 11121:
+            return
+        window = xbmcgui.Window(11121)
+        for prop_id in SEARCH_CATEGORY_LISTS:
+            window.clearProperty(f"fentastic.{prop_id}.path")
+            window.clearProperty(f"fentastic.{prop_id}.label")
+        # A new term changes each list's path, which reloads it. Only the same
+        # term again needs to be told to reload.
+        if same_term and in_search_window:
             for container_id in SEARCH_RESULT_CONTAINERS:
                 xbmc.executebuiltin(f"Container({container_id}).Refresh")
-        Thread(
-            target=self.wait_for_search_results,
-            args=(search_term, request_id),
-        ).start()
+        # Highlight the new term at the top of the history straight away
+        xbmc.sleep(100)
+        xbmc.executebuiltin("SetFocus(9000,0,absolute)")
 
     def update_settings_and_refresh_search(self):
         xbmc.executebuiltin("Skin.Reset(DatabaseStatus)")
@@ -263,25 +226,6 @@ class SPaths:
         ).fetchone()
         return result[0] if result else None
 
-    def open_search_window(self):
-        clear_filters(11121, SEARCH_CATEGORY_LISTS)
-        self.begin_search_request()
-        xbmcgui.Window(10000).clearProperty("fentastic.search_loading")
-        if self.is_database_empty():
-            xbmcgui.Window(10000).clearProperty("fentastic.has_search_history")
-        else:
-            xbmcgui.Window(10000).setProperty("fentastic.has_search_history", "true")
-        xbmc.executebuiltin("Skin.Reset(DatabaseStatus)")
-        xbmc.executebuiltin("Skin.SetString(SearchInput,)")
-        xbmc.executebuiltin("Skin.SetString(SearchInputEncoded,)")
-        xbmc.executebuiltin("Skin.SetString(SearchInputTraktEncoded, 'none')")
-        if xbmcgui.getCurrentWindowId() == 10000:
-            xbmc.executebuiltin("ActivateWindow(1121)")
-        else:
-            self.refresh_search_history()
-        xbmc.sleep(200)
-        xbmc.executebuiltin("SetFocus(803)")
-
     def search_input(self, search_term=None):
         request_id = self.begin_search_request()
         current_window_id = xbmcgui.getCurrentWindowId()
@@ -299,22 +243,26 @@ class SPaths:
         xbmcgui.Window(10000).setProperty("fentastic.search_loading", "true")
         clear_filters(11121, SEARCH_CATEGORY_LISTS)
         encoded_search_term = quote(search_term)
+        same_term = (
+            xbmc.getInfoLabel("Skin.String(SearchInputEncoded)") == encoded_search_term
+        )
         existing_spath = self.check_spath_exists(search_term)
         if existing_spath:
             self.remove_spath_from_database(existing_spath)
         self.add_spath_to_database(search_term)
-        xbmcgui.Window(10000).setProperty("fentastic.has_search_history", "true")
         self.refresh_search_history()
         xbmc.executebuiltin(f"Skin.SetString(SearchInputEncoded,{encoded_search_term})")
         xbmc.executebuiltin(
             f"Skin.SetString(SearchInputTraktEncoded,{encoded_search_term})"
         )
         xbmc.executebuiltin(f"Skin.SetString(SearchInput,{search_term})")
-        self.refresh_search_results(search_term, request_id)
-        xbmc.executebuiltin("SetFocus(2000)")
+        self.refresh_search_results(search_term, request_id, same_term)
+        self.show_results_when_ready(search_term, request_id)
 
     def re_search(self):
-        search_term = xbmc.getInfoLabel("ListItem.Label")
+        # The row's text comes from this property; the item's own label can lag
+        slot = xbmc.getInfoLabel("Container(9000).ListItem.Property(slot)")
+        search_term = xbmcgui.Window(10000).getProperty("fentastic.history.%s" % slot.lstrip("h"))
         self.search_input(search_term)
 
     def remake_search_history(self):

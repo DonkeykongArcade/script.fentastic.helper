@@ -90,11 +90,6 @@ def routing():
 
         return SPaths().re_search()
 
-    if mode == "open_search_window":
-        from modules.search_utils import SPaths
-
-        return SPaths().open_search_window()
-
     if mode == "set_api_key":
         from modules.MDbList import set_api_key
 
