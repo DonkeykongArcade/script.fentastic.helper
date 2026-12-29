@@ -2,6 +2,7 @@ import xbmc, xbmcgui
 from threading import Thread
 from modules.MDbList import MDbListAPI
 import json
+import time
 
 logger = xbmc.log
 empty_ratings = {
@@ -12,7 +13,14 @@ empty_ratings = {
     "imdbRating": "",
     "popularRating": "",
     "tmdbRating": "",
+    "imdbImage": "",
+    "popularImage": "",
+    "metascoreImage": "",
+    "tomatoUserImage": "",
+    "tmdbImage": "",
+    "trailer": "",
 }
+RETRY_AFTER = 300  # seconds before a failed lookup is tried again
 
 
 class RatingsService(xbmc.Monitor):
@@ -20,6 +28,9 @@ class RatingsService(xbmc.Monitor):
         xbmc.Monitor.__init__(self)
         self.mdblist_api = MDbListAPI
         self.last_set_imdb_id = None
+        self.shown = None  # (window id, imdb id or None) currently published
+        self.pending = set()
+        self.failed = {}
         self.window = xbmcgui.Window
         self.get_window_id = xbmcgui.getCurrentWindowId
         self.get_infolabel = xbmc.getInfoLabel
@@ -65,36 +76,56 @@ class RatingsService(xbmc.Monitor):
                 xbmc.executebuiltin("Skin.ToggleSetting(TrailerPlaying)")
                 self.waitForAbort(0.2)
                 continue
-            imdb_id = self.get_infolabel("ListItem.IMDBNumber")
-            set_property = self.window(self.get_window_id()).setProperty
-            get_property = self.window(self.get_window_id()).getProperty
-            cached_ratings = get_property(f"fentastic.cachedRatings.{imdb_id}")
-            if not imdb_id or not imdb_id.startswith("tt"):
-                for k, v in empty_ratings.items():
-                    set_property("fentastic.%s" % k, v)
-                self.last_set_imdb_id = None
-                self.waitForAbort(0.2)
-                continue
-            if imdb_id == self.last_set_imdb_id:
-                self.waitForAbort(0.2)
-                continue
-            if cached_ratings:
-                result = json.loads(cached_ratings)
-                for k, v in result.items():
-                    set_property("fentastic.%s" % k, v)
-                self.last_set_imdb_id = imdb_id
-                self.waitForAbort(0.2)
-                continue
-            Thread(target=self.set_ratings, args=(api_key, imdb_id)).start()
+            self.update_ratings(api_key)
             self.waitForAbort(0.2)
 
-    def set_ratings(self, api_key, imdb_id):
-        set_property = self.window(self.get_window_id()).setProperty
-        result = self.mdblist_api().fetch_info({"imdb_id": imdb_id}, api_key)
-        if result:
-            set_property(f"fentastic.cachedRatings.{imdb_id}", json.dumps(result))
-            for k, v in result.items():
-                set_property("fentastic.%s" % k, v)
+    def update_ratings(self, api_key):
+        imdb_id = self.get_infolabel("ListItem.IMDBNumber")
+        if not imdb_id.startswith("tt"):
+            imdb_id = None
+        window_id = self.get_window_id()
+        if self.shown == (window_id, imdb_id) and (
+            imdb_id is None or self.last_set_imdb_id == imdb_id
+        ):
+            return
+        # Cached on Home, so a title looked up in one window is known in all
+        cached = imdb_id and self.window(10000).getProperty(
+            "fentastic.cachedRatings.%s" % imdb_id
+        )
+        if cached:
+            self.publish(window_id, imdb_id, json.loads(cached))
+            self.last_set_imdb_id = imdb_id
+            return
+        if self.shown != (window_id, imdb_id):
+            # Don't leave the previous title's ratings on screen
+            self.publish(window_id, imdb_id, {})
+            self.last_set_imdb_id = None
+        if (
+            imdb_id
+            and imdb_id not in self.pending
+            and time.monotonic() >= self.failed.get(imdb_id, 0)
+        ):
+            self.pending.add(imdb_id)
+            Thread(target=self.fetch_ratings, args=(api_key, imdb_id)).start()
+
+    def publish(self, window_id, imdb_id, ratings):
+        set_property = self.window(window_id).setProperty
+        for k, v in dict(empty_ratings, **ratings).items():
+            set_property("fentastic.%s" % k, v)
+        self.shown = (window_id, imdb_id)
+
+    def fetch_ratings(self, api_key, imdb_id):
+        # Only fills the cache; the monitor loop publishes it if still focused
+        try:
+            result = self.mdblist_api().fetch_info({"imdb_id": imdb_id}, api_key)
+            if result:
+                self.window(10000).setProperty(
+                    "fentastic.cachedRatings.%s" % imdb_id, json.dumps(result)
+                )
+            else:
+                self.failed[imdb_id] = time.monotonic() + RETRY_AFTER
+        finally:
+            self.pending.discard(imdb_id)
 
 
 try:

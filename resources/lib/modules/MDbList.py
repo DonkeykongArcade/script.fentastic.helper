@@ -6,8 +6,6 @@ import requests
 import json
 import re
 
-# logger = xbmc.log
-
 settings_path = xbmcvfs.translatePath(
     "special://profile/addon_data/script.fentastic.helper/"
 )
@@ -96,15 +94,25 @@ class MDbListAPI:
         if cached_info:
             return cached_info
         data = self.get_result(imdb_id, api_key)
-        self.insert_or_update_ratings(imdb_id, data)
+        # A failed or empty lookup is not stored, so it can be retried later
+        if data:
+            self.insert_or_update_ratings(imdb_id, data)
         return data
 
     def get_result(self, imdb_id, api_key):
         url = api_url % (api_key, imdb_id)
-        response = requests.get(url)
-        if response.status_code != 200:
+        try:
+            response = session.get(url, timeout=10)
+            if response.status_code != 200:
+                return {}
+            json_data = response.json()
+        except (requests.RequestException, ValueError) as error:
+            # The URL holds the API key, so only the error type is logged
+            xbmc.log(
+                "###FENtastic: ratings lookup failed: %s" % type(error).__name__,
+                xbmc.LOGWARNING,
+            )
             return {}
-        json_data = response.json()
         ratings = json_data.get("ratings", [])
         data = {}
         for rating in ratings:

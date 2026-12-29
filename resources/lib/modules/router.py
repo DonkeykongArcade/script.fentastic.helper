@@ -3,8 +3,6 @@ import sys
 from urllib.parse import parse_qsl
 import xbmc
 
-# from modules.logger import logger
-
 
 def routing():
     params = dict(parse_qsl(sys.argv[1], keep_blank_values=True))
@@ -39,6 +37,11 @@ def routing():
             xbmc.log("FENtastic Helper: Invalid action mode: %s" % mode, xbmc.LOGERROR)
             return
         return action(params)
+
+    if mode == "home_startup":
+        from modules.version_monitor import home_startup
+
+        return home_startup(_get("skin_id"))
 
     if mode == "check_for_update":
         from modules.version_monitor import check_for_update

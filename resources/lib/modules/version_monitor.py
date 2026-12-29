@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
+import xbmc
 from xbmcgui import Window
 from xbmc import sleep, getInfoLabel
 from xbmcvfs import translatePath
 from xbmcaddon import Addon
 import json
 import os
-
-# from modules.logger import logger
+import traceback
 
 window = Window(10000)
 
@@ -14,28 +14,39 @@ PROFILE_PATH = os.path.join(
     translatePath("special://userdata/addon_data/script.fentastic.helper"),
     "current_profile.json",
 )
+VERSION_PATH = os.path.join(os.path.dirname(PROFILE_PATH), "installed_version.json")
 
 
 def check_for_update(skin_id):
-    property_version = window.getProperty("%s.installed_version" % skin_id)
     installed_version = Addon(id=skin_id).getAddonInfo("version")
-    if not property_version:
-        return set_installed_version(skin_id, installed_version)
-    if property_version == installed_version:
+    saved_version = get_saved_version()
+    if saved_version == installed_version:
         return
-    from modules.cpath_maker import remake_all_cpaths, starting_widgets
+    from modules.cpath_maker import remake_all_cpaths
 
-    # from modules.search_utils import remake_all_spaths
+    # Saved first, so the skin reload doesn't start a second remake
+    save_version(installed_version)
+    try:
+        sleep(1000)
+        # The skin reload that follows also runs starting_widgets()
+        remake_all_cpaths(silent=True)
+    except Exception:
+        save_version(saved_version)  # try again on the next Home visit
+        raise
 
-    set_installed_version(skin_id, installed_version)
-    sleep(1000)
-    remake_all_cpaths(silent=True)
-    # remake_all_spaths(silent=True)
-    starting_widgets()
+
+def get_saved_version():
+    try:
+        with open(VERSION_PATH) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return ""
 
 
-def set_installed_version(skin_id, installed_version):
-    window.setProperty("%s.installed_version" % skin_id, installed_version)
+def save_version(version):
+    os.makedirs(os.path.dirname(VERSION_PATH), exist_ok=True)
+    with open(VERSION_PATH, "w") as f:
+        json.dump(version, f)
 
 
 def set_current_profile(skin_id, current_profile):
@@ -65,3 +76,24 @@ def check_for_profile_change(skin_id):
     set_current_profile(skin_id, current_profile)
     sleep(200)
     remake_all_cpaths(silent=True)
+
+
+def home_startup(skin_id):
+    """Everything Home needs on each visit, in one interpreter instead of five."""
+    from modules.cpath_maker import ensure_main_menu_touch_actions
+    from modules.custom_actions import modify_keymap
+
+    steps = [modify_keymap]
+    if xbmc.getCondVisibility("Skin.HasSetting(firsttimerun)"):
+        steps.append(lambda: check_for_update(skin_id))
+    steps.append(lambda: check_for_profile_change(skin_id))
+    steps.append(ensure_main_menu_touch_actions)
+    for step in steps:
+        # A failing step must not stop the others
+        try:
+            step()
+        except Exception:
+            xbmc.log(
+                "###FENtastic: home startup: %s" % traceback.format_exc(),
+                xbmc.LOGERROR,
+            )

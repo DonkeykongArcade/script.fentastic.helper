@@ -2,14 +2,10 @@
 
 import xbmc, xbmcgui, xbmcvfs
 import sqlite3 as database
-import time
 from uuid import uuid4
-from modules import xmls
 from modules.list_filter import clear_filters
 from modules.search_history import publish
 from urllib.parse import quote
-
-# from modules.logger import logger
 
 settings_path = xbmcvfs.translatePath(
     "special://profile/addon_data/script.fentastic.helper/"
@@ -18,12 +14,6 @@ settings_path = xbmcvfs.translatePath(
 spath_database_path = xbmcvfs.translatePath(
     "special://profile/addon_data/script.fentastic.helper/spath_cache.db"
 )
-
-search_history_xml = "script-fentastic-search_history"
-
-default_xmls = {
-    "search_history": (search_history_xml, xmls.default_history, "SearchHistory")
-}
 
 default_path = "addons://sources/video"
 
@@ -44,13 +34,8 @@ SEARCH_CATEGORY_LISTS = (27017, 27018, 27019)
 
 
 class SPaths:
-    def __init__(self, spaths=None):
+    def __init__(self):
         self.connect_database()
-        if spaths is None:
-            self.spaths = []
-        else:
-            self.spaths = spaths
-        self.refresh_spaths = False
 
     def connect_database(self):
         if not xbmcvfs.exists(settings_path):
@@ -62,7 +47,6 @@ class SPaths:
         self.dbcur = self.dbcon.cursor()
 
     def add_spath_to_database(self, spath):
-        self.refresh_spaths = True
         self.dbcur.execute(
             "INSERT INTO spath (spath) VALUES (?)",
             (spath,),
@@ -70,14 +54,8 @@ class SPaths:
         self.dbcon.commit()
 
     def remove_spath_from_database(self, spath_id):
-        self.refresh_spaths = True
         self.dbcur.execute("DELETE FROM spath WHERE spath_id = ?", (spath_id,))
         self.dbcon.commit()
-
-    def is_database_empty(self):
-        self.dbcur.execute("SELECT COUNT(*) FROM spath")
-        rows = self.dbcur.fetchone()[0]
-        return rows == 0
 
     def remove_all_spaths(self):
         dialog = xbmcgui.Dialog()
@@ -85,11 +63,9 @@ class SPaths:
         prompt = "Are you sure you want to clear all search history? Once cleared, these items cannot be recovered. Proceed?"
         self.fetch_all_spaths()
         if dialog.yesno(title, prompt):
-            self.refresh_spaths = True
             self.dbcur.execute("DELETE FROM spath")
             self.dbcur.execute("DELETE FROM sqlite_sequence WHERE name='spath'")
             self.dbcon.commit()
-            self.make_default_xml()
             self.update_settings_and_refresh_search()
 
     def fetch_all_spaths(self):
@@ -190,36 +166,6 @@ class SPaths:
             xbmc.sleep(200)
             xbmc.executebuiltin("SetFocus(803)")
 
-    def make_search_history_xml(self, active_spaths, event=None):
-        try:
-            if not self.refresh_spaths:
-                return
-            if not active_spaths:
-                self.make_default_xml()
-            xml_file = "special://skin/xml/%s.xml" % (search_history_xml)
-            final_format = xmls.media_xml_start.format(main_include="SearchHistory")
-            for _, spath in active_spaths:
-                body = xmls.history_xml_body
-                body = body.format(spath=spath)
-                final_format += body
-            final_format += xmls.media_xml_end
-            self.write_xml(xml_file, final_format)
-            self.refresh_search_history()
-        finally:
-            if event is not None:
-                event.set()
-
-    def write_xml(self, xml_file, final_format):
-        with xbmcvfs.File(xml_file, "w") as f:
-            f.write(final_format)
-
-    def make_default_xml(self):
-        item = default_xmls["search_history"]
-        final_format = item[1].format(includes_type=item[2])
-        xml_file = "special://skin/xml/%s.xml" % item[0]
-        with xbmcvfs.File(xml_file, "w") as f:
-            f.write(final_format)
-
     def check_spath_exists(self, spath):
         result = self.dbcur.execute(
             "SELECT spath_id FROM spath WHERE spath = ?", (spath,)
@@ -264,18 +210,3 @@ class SPaths:
         slot = xbmc.getInfoLabel("Container(9000).ListItem.Property(slot)")
         search_term = xbmcgui.Window(10000).getProperty("fentastic.history.%s" % slot.lstrip("h"))
         self.search_input(search_term)
-
-    def remake_search_history(self):
-        self.refresh_spaths = True
-        active_spaths = self.fetch_all_spaths()
-        if active_spaths:
-            self.make_search_history_xml(active_spaths)
-        else:
-            self.make_default_xml()
-
-
-# def remake_all_spaths(silent=False):
-#     for item in "search_history":
-#         SPaths(item).remake_search_history()
-#     if not silent:
-#         xbmcgui.Dialog().ok("FENtastic", "Search history remade")

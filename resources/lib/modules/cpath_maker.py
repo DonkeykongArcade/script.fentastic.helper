@@ -2,15 +2,22 @@
 import xbmc, xbmcgui, xbmcvfs
 import json
 import sqlite3 as database
+import re
+from contextlib import contextmanager
 from threading import Thread
 from modules import xmls
-
-# from modules.logger import logger
 
 dialog = xbmcgui.Dialog()
 window = xbmcgui.Window(10000)
 Listitem = xbmcgui.ListItem
 max_widgets = 10
+widget_base_ids = {
+    "movie": 19010,
+    "tvshow": 22010,
+    "custom1": 23010,
+    "custom2": 24010,
+    "custom3": 25010,
+}
 
 settings_path = xbmcvfs.translatePath(
     "special://profile/addon_data/script.fentastic.helper/"
@@ -91,14 +98,22 @@ widget_types = (
 default_path = "addons://sources/video"
 
 
+def escape_ampersands(text):
+    """Escape each & that doesn't already start an XML entity."""
+    return re.sub(r"&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)", "&amp;", text)
+
+
 class CPaths:
+    # Set while several XML files are written in a row, see batch_reload()
+    defer_reload = False
+
     def __init__(self, cpath_setting):
         self.connect_database()
         self.cpath_setting = cpath_setting
         self.cpath_lookup = "'%s'" % (self.cpath_setting + "%")
         self.media_type, self.path_type = self.cpath_setting.split(".")
         self.main_include = main_include_dict[self.media_type][self.path_type]
-        self.refresh_cpaths, self.last_cpath = False, None
+        self.refresh_cpaths = False
 
     def connect_database(self):
         if not xbmcvfs.exists(settings_path):
@@ -268,9 +283,7 @@ class CPaths:
             main_menu_path=active_cpaths[key]["cpath_path"],
             cpath_header=active_cpaths[key].get("cpath_header", ""),
         )
-        if not "&amp;" in final_format:
-            final_format = final_format.replace("&", "&amp;")
-        self.write_xml(xml_file, final_format)
+        self.write_xml(xml_file, escape_ampersands(final_format))
         self.update_skin_strings()
 
     def make_widget_xml(self, active_cpaths):
@@ -287,14 +300,7 @@ class CPaths:
         }
         xml_filename = media_type_to_xml.get(self.media_type)
         xml_file = "special://skin/xml/%s.xml" % xml_filename
-        media_type_id = {
-            "movie": 19010,
-            "tvshow": 22010,
-            "custom1": 23010,
-            "custom2": 24010,
-            "custom3": 25010,
-        }
-        list_id = media_type_id.get(self.media_type)
+        list_id = widget_base_ids.get(self.media_type)
         final_format = xmls.media_xml_start.format(main_include=self.main_include)
         for k, v in active_cpaths.items():
             cpath_list_id = list_id + k
@@ -315,15 +321,18 @@ class CPaths:
                 cpath_header=cpath_header,
                 cpath_list_id=cpath_list_id,
             )
-            if not "&amp;" in body:
-                final_format += body.replace("&", "&amp;")
+            final_format += escape_ampersands(body)
         final_format += xmls.media_xml_end
         self.write_xml(xml_file, final_format)
 
     def write_xml(self, xml_file, final_format):
         with xbmcvfs.File(xml_file, "w") as f:
             f.write(final_format)
-        Thread(target=self.reload_skin).start()
+        self.request_reload()
+
+    def request_reload(self):
+        if not CPaths.defer_reload:
+            Thread(target=self.reload_skin).start()
 
     def handle_path_browser_results(self, cpath_setting, context):
         result = self.path_browser()
@@ -488,8 +497,7 @@ class CPaths:
         action = choices[choice][1]
         if action == "category_display":
             slot = cpath_setting.split(".")[-1]
-            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
-                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            widget_id = widget_base_ids.get(self.media_type)
             if widget_id is None:
                 return None
             mode_setting = "CategoryWidgetMode%s" % (widget_id + int(slot))
@@ -505,8 +513,7 @@ class CPaths:
             return None
         if action == "category_opacity":
             slot = cpath_setting.split(".")[-1]
-            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
-                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            widget_id = widget_base_ids.get(self.media_type)
             if widget_id is None:
                 return None
             opacity_setting = "CategoryWidgetOpacity%s" % (widget_id + int(slot))
@@ -525,8 +532,7 @@ class CPaths:
             return None
         if action == "category_selectable":
             slot = cpath_setting.split(".")[-1]
-            widget_id = {"movie": 19010, "tvshow": 22010, "custom1": 23010,
-                         "custom2": 24010, "custom3": 25010}.get(self.media_type)
+            widget_id = widget_base_ids.get(self.media_type)
             if widget_id is None:
                 return None
             selectable_setting = "CategoryWidgetNoClick%s" % (widget_id + int(slot))
@@ -722,7 +728,17 @@ class CPaths:
         with xbmcvfs.File(xml_file, "w") as f:
             f.write(final_format)
         self.update_skin_strings()
-        Thread(target=self.reload_skin).start()
+        self.request_reload()
+
+
+@contextmanager
+def batch_reload():
+    """Reload the skin once after the block, instead of once per XML file."""
+    CPaths.defer_reload = True
+    try:
+        yield
+    finally:
+        CPaths.defer_reload = False
 
 
 def files_get_directory(directory, properties=["title", "file", "thumbnail"]):
@@ -750,22 +766,25 @@ def get_jsonrpc(request):
 
 
 def remake_all_cpaths(silent=False):
-    for item in (
-        "movie.widget",
-        "tvshow.widget",
-        "custom1.widget",
-        "custom2.widget",
-        "custom3.widget",
-    ):
-        CPaths(item).remake_widgets()
-    for item in (
-        "movie.main_menu",
-        "tvshow.main_menu",
-        "custom1.main_menu",
-        "custom2.main_menu",
-        "custom3.main_menu",
-    ):
-        CPaths(item).remake_main_menus()
+    with batch_reload():
+        for item in (
+            "movie.widget",
+            "tvshow.widget",
+            "custom1.widget",
+            "custom2.widget",
+            "custom3.widget",
+        ):
+            CPaths(item).remake_widgets()
+        for item in (
+            "movie.main_menu",
+            "tvshow.main_menu",
+            "custom1.main_menu",
+            "custom2.main_menu",
+            "custom3.main_menu",
+        ):
+            menu = CPaths(item)
+            menu.remake_main_menus()
+    menu.request_reload()
     if not silent:
         xbmcgui.Dialog().ok("FENtastic", "Menus and widgets remade")
 
@@ -778,16 +797,21 @@ def ensure_main_menu_touch_actions():
         "custom2.main_menu",
         "custom3.main_menu",
     )
-    for cpath_setting in main_menu_settings:
-        xml_filename = default_xmls[cpath_setting][0]
-        xml_file = "special://skin/xml/%s.xml" % xml_filename
-        if not xbmcvfs.exists(xml_file):
-            continue
-        with xbmcvfs.File(xml_file, "r") as menu_file:
-            menu_xml = menu_file.read()
-        if "ActivateWindow(Videos," not in menu_xml or "main_menu_path" in menu_xml:
-            continue
-        CPaths(cpath_setting).remake_main_menus()
+    outdated = None
+    with batch_reload():
+        for cpath_setting in main_menu_settings:
+            xml_filename = default_xmls[cpath_setting][0]
+            xml_file = "special://skin/xml/%s.xml" % xml_filename
+            if not xbmcvfs.exists(xml_file):
+                continue
+            with xbmcvfs.File(xml_file, "r") as menu_file:
+                menu_xml = menu_file.read()
+            if "ActivateWindow(Videos," not in menu_xml or "main_menu_path" in menu_xml:
+                continue
+            outdated = CPaths(cpath_setting)
+            outdated.remake_main_menus()
+    if outdated:
+        outdated.request_reload()
 
 
 def starting_widgets():
@@ -805,14 +829,7 @@ def starting_widgets():
             if not active_cpaths:
                 continue
             widget_type = item.split(".")[0]
-            widget_type_id = {
-                "movie": 19010,
-                "tvshow": 22010,
-                "custom1": 23010,
-                "custom2": 24010,
-                "custom3": 25010,
-            }
-            base_list_id = widget_type_id.get(widget_type)
+            base_list_id = widget_base_ids.get(widget_type)
             for count in range(1, 11):
                 active_widget = active_cpaths.get(count, {})
                 if not active_widget:
@@ -837,10 +854,6 @@ def starting_widgets():
                 window.setProperty("fentastic.%s.path" % list_id, cpath_path)
         except:
             pass
-    try:
-        del window
-    except:
-        pass
 
 
 def show_busy_dialog():

@@ -2,7 +2,7 @@ import xbmc, xbmcgui, xbmcvfs
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
-KEYMAP_LOCATION = "special://userdata/keymaps/"
+KEYMAP_LOCATION = "special://profile/keymaps/"
 POSSIBLE_KEYMAP_NAMES = ["gen.xml", "keyboard.xml", "keymap.xml"]
 TOUCH_KEYMAP_LOCATION = "special://profile/keymaps/script.fentastic.helper.touch.xml"
 TOUCH_KEYMAP_MARKER = "managed by script.fentastic.helper"
@@ -54,7 +54,6 @@ def watch_epg_group_changes():
         return
 
     window_id = 10702
-    window = xbmcgui.Window(window_id)
     monitor = xbmc.Monitor()
     previous_group = None
     pending_group = None
@@ -105,14 +104,6 @@ def watch_epg_group_changes():
             break
 
 
-# def get_current_keymap_path():
-#     for keymap_name in POSSIBLE_KEYMAP_NAMES:
-#         keymap_path = xbmcvfs.translatePath(KEYMAP_LOCATION + keymap_name)
-#         if xbmcvfs.exists(keymap_path):
-#             return keymap_path
-#     return None
-
-
 def make_backup(keymap_path):
     backup_path = f"{keymap_path}.backup"
     if not xbmcvfs.exists(backup_path):
@@ -124,12 +115,14 @@ def restore_from_backup(keymap_path):
     if xbmcvfs.exists(backup_path):
         xbmcvfs.delete(keymap_path)
         xbmcvfs.rename(backup_path, keymap_path)
+        return True
+    return False
 
 
 def get_all_existing_keymap_paths():
     existing_paths = []
     for name in POSSIBLE_KEYMAP_NAMES:
-        path = xbmcvfs.translatePath(f"special://profile/keymaps/{name}")
+        path = xbmcvfs.translatePath(KEYMAP_LOCATION + name)
         if xbmcvfs.exists(path):
             existing_paths.append(path)
     return existing_paths
@@ -137,7 +130,10 @@ def get_all_existing_keymap_paths():
 
 def create_new_keymap_file():
     default_keymap_name = "gen.xml"
-    new_keymap_path = xbmcvfs.translatePath(f"{KEYMAP_LOCATION}{default_keymap_name}")
+    directory = xbmcvfs.translatePath(KEYMAP_LOCATION)
+    if not xbmcvfs.exists(directory):
+        xbmcvfs.mkdirs(directory)
+    new_keymap_path = xbmcvfs.translatePath(KEYMAP_LOCATION + default_keymap_name)
     root = ET.Element("keymap")
     tree = ET.ElementTree(root)
     tree.write(new_keymap_path)
@@ -145,6 +141,7 @@ def create_new_keymap_file():
 
 
 def update_touch_keymap():
+    """Returns True if the keymap file was written or removed."""
     keymap_path = xbmcvfs.translatePath(TOUCH_KEYMAP_LOCATION)
     if xbmc.getCondVisibility("Skin.HasSetting(touchmode)"):
         if xbmcvfs.exists(keymap_path):
@@ -155,9 +152,9 @@ def update_touch_keymap():
                     "FENtastic touch keymap already exists and is not managed by this addon",
                     xbmc.LOGERROR,
                 )
-                return
+                return False
             if existing_content == TOUCH_KEYMAP_CONTENT:
-                return
+                return False
         else:
             keymap_directory = xbmcvfs.translatePath("special://profile/keymaps/")
             if not xbmcvfs.exists(keymap_directory) and not xbmcvfs.mkdir(
@@ -166,6 +163,7 @@ def update_touch_keymap():
                 raise OSError("Unable to create Kodi keymaps directory")
         with xbmcvfs.File(keymap_path, "w") as keymap_file:
             keymap_file.write(TOUCH_KEYMAP_CONTENT)
+        return True
     elif xbmcvfs.exists(keymap_path):
         with xbmcvfs.File(keymap_path, "r") as keymap_file:
             existing_content = keymap_file.read()
@@ -174,73 +172,58 @@ def update_touch_keymap():
                 "FENtastic touch keymap exists but is not managed by this addon; leaving it unchanged",
                 xbmc.LOGERROR,
             )
-            return
+            return False
         xbmcvfs.delete(keymap_path)
-
-
-# def get_parent_map(tree):
-#     return {c: p for p in tree.iter() for c in p}
+        return True
+    return False
 
 
 def modify_keymap():
+    # Runs on every Home visit: only write and reload keymaps if something changed
+    changed = False
     keymap_paths = get_all_existing_keymap_paths()
-    if not keymap_paths:
-        new_keymap_path = create_new_keymap_file()
-        keymap_paths = [new_keymap_path]
     setting_value = xbmc.getCondVisibility("Skin.HasSetting(Enable.OneClickTrailers)")
+    if setting_value and not keymap_paths:
+        keymap_paths = [create_new_keymap_file()]
     for keymap_path in keymap_paths:
         if not setting_value:
-            restore_from_backup(keymap_path)
+            changed = restore_from_backup(keymap_path) or changed
             continue
         make_backup(keymap_path)
         tree = ET.parse(keymap_path)
         root = tree.getroot()
 
-        def has_play_trailer_tag(tag):
-            return tag.text == "RunScript(script.fentastic.helper, mode=play_trailer)"
-
-        play_pause_tags = root.findall(".//play_pause[@mod='longpress']")
-        t_key_tags = root.findall(".//t")
         global_tag = root.find("global")
         if global_tag is None:
             global_tag = ET.SubElement(root, "global")
         keyboard_tag = global_tag.find("keyboard")
         if keyboard_tag is None:
             keyboard_tag = ET.SubElement(global_tag, "keyboard")
-        if setting_value:
-            if t_key_tags:
-                t_key_tags[
-                    0
-                ].text = "RunScript(script.fentastic.helper, mode=play_trailer)"
-                for tag in t_key_tags[1:]:
-                    keyboard_tag.remove(tag)
-            else:
-                t_key_tag = ET.SubElement(keyboard_tag, "t")
-                t_key_tag.text = "RunScript(script.fentastic.helper, mode=play_trailer)"
-            if play_pause_tags:
-                play_pause_tags[
-                    0
-                ].text = "RunScript(script.fentastic.helper, mode=play_trailer)"
-                for tag in play_pause_tags[1:]:
-                    keyboard_tag.remove(tag)
-            else:
-                play_pause_tag = ET.SubElement(
-                    keyboard_tag, "play_pause", mod="longpress"
-                )
-                play_pause_tag.text = (
-                    "RunScript(script.fentastic.helper, mode=play_trailer)"
-                )
-        else:
-            for tag_list in [play_pause_tags, t_key_tags]:
-                for tag in tag_list:
-                    if has_play_trailer_tag(tag):
-                        keyboard_tag.remove(tag)
+        # Only the global keyboard section is ours: other sections stay as they are
+        t_key_tags = [t for t in keyboard_tag.findall("t") if not t.get("mod")]
+        play_pause_tags = keyboard_tag.findall("play_pause[@mod='longpress']")
+        for tags, name, attributes in (
+            (t_key_tags, "t", {}),
+            (play_pause_tags, "play_pause", {"mod": "longpress"}),
+        ):
+            if not tags:
+                tags = [ET.SubElement(keyboard_tag, name, attributes)]
+            tags[0].text = "RunScript(script.fentastic.helper, mode=play_trailer)"
+            for tag in tags[1:]:
+                keyboard_tag.remove(tag)
         xml_string = ET.tostring(root, encoding="utf-8").decode("utf-8")
         pretty_xml = minidom.parseString(xml_string).toprettyxml(indent="  ")
         pretty_xml = "\n".join(
             [line for line in pretty_xml.split("\n") if line.strip()]
         )
+        with xbmcvfs.File(keymap_path, "r") as xml_file:
+            current_xml = xml_file.read()
+        if current_xml.replace("\r\n", "\n") == pretty_xml:
+            continue
         with xbmcvfs.File(keymap_path, "w") as xml_file:
             xml_file.write(pretty_xml)
-    update_touch_keymap()
-    xbmc.executebuiltin("Action(reloadkeymaps)")
+        changed = True
+    if update_touch_keymap():
+        changed = True
+    if changed:
+        xbmc.executebuiltin("Action(reloadkeymaps)")
