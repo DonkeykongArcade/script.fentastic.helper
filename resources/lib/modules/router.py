@@ -38,6 +38,11 @@ def routing():
             return
         return action(params)
 
+    if mode == "reload_search_window":
+        from modules.search_utils import reload_search_window
+
+        return reload_search_window()
+
     if mode == "home_startup":
         from modules.version_monitor import home_startup
 

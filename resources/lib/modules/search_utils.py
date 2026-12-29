@@ -21,7 +21,6 @@ SEARCH_RESULT_CONTAINERS = (
     27011,
     27012,
     27020,
-    27013,
     27014,
     27015,
     27016,
@@ -31,6 +30,36 @@ SEARCH_RESULT_CONTAINERS = (
 )
 
 SEARCH_CATEGORY_LISTS = (27017, 27018, 27019)
+
+
+def reload_search_window():
+    """Rebuild the search page after the provider changes.
+
+    Which result rows exist is decided when the page loads, so rows of the
+    previous provider stay until it is closed and opened again.
+    """
+    if xbmcgui.getCurrentWindowId() != 11121:
+        return
+    window = xbmcgui.Window(11121)
+    clear_filters(11121, SEARCH_CATEGORY_LISTS)
+    for list_id in SEARCH_CATEGORY_LISTS:
+        window.clearProperty("fentastic.%s.path" % list_id)
+        window.clearProperty("fentastic.%s.label" % list_id)
+
+    def wait_for_search_window(active):
+        for _ in range(40):
+            if (xbmcgui.getCurrentWindowId() == 11121) == active:
+                return True
+            xbmc.sleep(50)
+        return False
+
+    xbmc.executebuiltin("Action(previousmenu)")
+    if not wait_for_search_window(False):
+        return
+    xbmc.executebuiltin("ActivateWindow(1121)")
+    if wait_for_search_window(True):
+        xbmc.sleep(200)  # after the page's own SetFocus on load
+        xbmc.executebuiltin("SetFocus(802)")
 
 
 class SPaths:
