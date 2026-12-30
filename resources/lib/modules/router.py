@@ -118,6 +118,16 @@ def routing():
 
         return MDbListAPI().delete_all_ratings()
 
+    if mode.startswith("backup_"):
+        from modules import backup
+
+        actions = {
+            "backup_folder": backup.choose_folder,
+            "backup_export": backup.export_backup,
+            "backup_import": backup.import_backup,
+        }
+        return actions[mode]()
+
     if mode == "set_image":
         from modules.custom_actions import set_image
 

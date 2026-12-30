@@ -98,16 +98,3 @@ def edit_profile(params):
             "Unable to open profile settings.",
             xbmcgui.NOTIFICATION_ERROR,
         )
-
-
-def person_search(params):
-    return xbmc.executebuiltin(
-        "RunPlugin(plugin://plugin.video.fen/?mode=person_search_choice&query=%s)"
-        % params["query"]
-    )
-
-
-def extras(params):
-    return xbmc.executebuiltin(
-        "RunPlugin(%s)" % xbmc.getInfoLabel("ListItem.Property(fen.extras_params)")
-    )

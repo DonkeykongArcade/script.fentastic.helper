@@ -765,7 +765,7 @@ def get_jsonrpc(request):
     return result.get("result", None)
 
 
-def remake_all_cpaths(silent=False):
+def remake_all_cpaths(silent=False, reload=True):
     with batch_reload():
         for item in (
             "movie.widget",
@@ -784,7 +784,8 @@ def remake_all_cpaths(silent=False):
         ):
             menu = CPaths(item)
             menu.remake_main_menus()
-    menu.request_reload()
+    if reload:
+        menu.request_reload()
     if not silent:
         xbmcgui.Dialog().ok("FENtastic", "Menus and widgets remade")
 
