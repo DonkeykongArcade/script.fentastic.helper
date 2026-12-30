@@ -38,10 +38,20 @@ def routing():
             return
         return action(params)
 
-    if mode == "reload_search_window":
-        from modules.search_utils import reload_search_window
+    if mode == "choose_search_provider":
+        from modules.search_utils import choose_search_provider
 
-        return reload_search_window()
+        return choose_search_provider()
+
+    if mode == "choose_search_widget_style":
+        from modules.search_utils import choose_search_widget_style
+
+        return choose_search_widget_style()
+
+    if mode == "prefill_search_rows":
+        from modules.search_utils import prefill_stacked_rows
+
+        return prefill_stacked_rows()
 
     if mode == "home_startup":
         from modules.version_monitor import home_startup

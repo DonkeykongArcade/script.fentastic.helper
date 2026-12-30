@@ -44,6 +44,7 @@ def reload_search_window():
     clear_filters(11121, SEARCH_CATEGORY_LISTS)
     for list_id in SEARCH_CATEGORY_LISTS:
         window.clearProperty("fentastic.%s.path" % list_id)
+        window.clearProperty("fentastic.%s1.path" % list_id)
         window.clearProperty("fentastic.%s.label" % list_id)
 
     def wait_for_search_window(active):
@@ -60,6 +61,132 @@ def reload_search_window():
     if wait_for_search_window(True):
         xbmc.sleep(200)  # after the page's own SetFocus on load
         xbmc.executebuiltin("SetFocus(802)")
+
+
+# Values of Skin.String(current_search_provider), in the order they are listed
+SEARCH_PROVIDERS = (
+    ("0", "Gratis Red"),
+    ("1", "Fen Light"),
+    ("3", "POV"),
+    ("2", "Umbrella"),
+    ("4", "Red Light"),
+    ("5", "TMDB Helper"),
+)
+
+
+def choose_search_provider():
+    ids = [provider_id for provider_id, _ in SEARCH_PROVIDERS]
+    current = xbmc.getInfoLabel("Skin.String(current_search_provider)")
+    selected = xbmcgui.Dialog().select(
+        xbmc.getInfoLabel("$LOCALIZE[31722]") or "Search provider",
+        [name for _, name in SEARCH_PROVIDERS],
+        preselect=ids.index(current) if current in ids else 0,
+    )
+    if selected < 0 or ids[selected] == current:
+        return
+    xbmc.executebuiltin(
+        "Skin.SetString(current_search_provider,%s)" % ids[selected], True
+    )
+    # The old term belongs to the old provider's results. History is kept.
+    for builtin in (
+        "Skin.Reset(DatabaseStatus)",
+        "Skin.SetString(SearchInput,)",
+        "Skin.SetString(SearchInputEncoded,)",
+        "Skin.SetString(SearchInputTraktEncoded, 'none')",
+    ):
+        xbmc.executebuiltin(builtin, True)
+    home = xbmcgui.Window(10000)
+    home.clearProperty("fentastic.search_loading")
+    home.clearProperty("fentastic.search_request_id")
+    reload_search_window()
+
+
+# Values of Skin.String(search_widget_style); the skin treats unset as BigPoster
+SEARCH_WIDGET_STYLES = (
+    ("Poster", "Poster"),
+    ("BigPoster", "Big Poster"),
+    ("Landscape", "Landscape"),
+    ("BigLandscape", "Big Landscape"),
+    ("LandscapeInfo", "LandscapeInfo"),
+    ("BigLandscapeInfo", "Big LandscapeInfo"),
+)
+
+
+def choose_search_widget_style():
+    keys = [key for key, _ in SEARCH_WIDGET_STYLES]
+    current = xbmc.getInfoLabel("Skin.String(search_widget_style)") or "BigPoster"
+    selected = xbmcgui.Dialog().select(
+        xbmc.getInfoLabel("$LOCALIZE[31751]"),
+        [name for _, name in SEARCH_WIDGET_STYLES],
+        preselect=keys.index(current) if current in keys else 1,
+    )
+    if selected >= 0:
+        xbmc.executebuiltin(
+            "Skin.SetString(search_widget_style,%s)" % keys[selected]
+        )
+
+
+def prefill_stacked_rows():
+    """Load the row of each stacked list's first category, as Home does.
+
+    Waits for the category lists to fill. A category the user has already
+    focused (its path is set) is left alone.
+    """
+    if xbmcgui.getCurrentWindowId() != 11121:
+        return
+    term = xbmc.getInfoLabel("Skin.String(SearchInput)")
+    if not term:
+        return
+    window = xbmcgui.Window(11121)
+    monitor = xbmc.Monitor()
+    pending = set(SEARCH_CATEGORY_LISTS)
+    seen = {}
+
+    def updating(list_id):
+        return xbmc.getCondVisibility("Container(%s).IsUpdating" % list_id)
+
+    for tick in range(300):
+        if monitor.waitForAbort(0.1):
+            return
+        if (
+            xbmcgui.getCurrentWindowId() != 11121
+            or xbmc.getInfoLabel("Skin.String(SearchInput)") != term
+        ):
+            return
+        for list_id in sorted(pending):
+            if window.getProperty("fentastic.%s.path" % list_id):
+                pending.discard(list_id)
+                continue
+            path = xbmc.getInfoLabel(
+                "Container(%s).ListItemAbsolute(0).FolderPath" % list_id
+            )
+            if updating(list_id) or not path:
+                seen.pop(list_id, None)
+                continue
+            # Same entry twice in a row, so the list has settled
+            if seen.get(list_id) != path:
+                seen[list_id] = path
+                continue
+            label = xbmc.getInfoLabel(
+                "Container(%s).ListItemAbsolute(0).Label" % list_id
+            )
+            window.setProperty("fentastic.%s.label" % list_id, label)
+            window.setProperty("fentastic.%s.path" % list_id, path)
+            window.setProperty("fentastic.%s1.path" % list_id, path)
+            window.clearProperty("fentastic.%s1.hidden" % list_id)
+            try:
+                # The title may still hold the previous search's category
+                window.getControl(int("%s1666" % list_id)).setLabel(label)
+            except RuntimeError:
+                pass
+            pending.discard(list_id)
+        # Give up on lists that this provider lacks or that found nothing
+        if not pending or (
+            tick >= 50
+            and not any(updating(list_id) for list_id in pending)
+            and not xbmcgui.Window(10000).getProperty("fentastic.search_loading")
+        ):
+            return
 
 
 class SPaths:
@@ -175,6 +302,9 @@ class SPaths:
         window = xbmcgui.Window(11121)
         for prop_id in SEARCH_CATEGORY_LISTS:
             window.clearProperty(f"fentastic.{prop_id}.path")
+            window.clearProperty(f"fentastic.{prop_id}1.path")
+            # Don't show the previous search's list under the new results
+            window.setProperty(f"fentastic.{prop_id}1.hidden", "true")
             window.clearProperty(f"fentastic.{prop_id}.label")
         # A new term changes each list's path, which reloads it. Only the same
         # term again needs to be told to reload.
@@ -233,6 +363,7 @@ class SPaths:
         xbmc.executebuiltin(f"Skin.SetString(SearchInput,{search_term})")
         self.refresh_search_results(search_term, request_id, same_term)
         self.show_results_when_ready(search_term, request_id)
+        prefill_stacked_rows()
 
     def re_search(self):
         # The row's text comes from this property; the item's own label can lag

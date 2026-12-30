@@ -12,6 +12,7 @@ def _reset_stack(window, list_id):
     # hidden until widget_monitor gives it a new path.
     window.setProperty("fentastic.%s1.hidden" % list_id, "true")
     window.clearProperty("fentastic.%s.path" % list_id)
+    window.clearProperty("fentastic.%s1.path" % list_id)
     window.clearProperty("fentastic.%s.label" % list_id)
 
 

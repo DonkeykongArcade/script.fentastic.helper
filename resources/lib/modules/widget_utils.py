@@ -84,6 +84,8 @@ def widget_monitor(list_id):
         stack_label_control.setLabel(widget_label)
         window.setProperty("fentastic.%s.label" % list_id, widget_label)
         window.setProperty("fentastic.%s.path" % list_id, cpath_path)
+        # A hidden list loads nothing: this tells the row it has content coming
+        window.setProperty("fentastic.%s.path" % stack_id, cpath_path)
         window.clearProperty("fentastic.%s.hidden" % stack_id)
         monitor.waitForAbort(0.2)
         update_wait_time = 0
