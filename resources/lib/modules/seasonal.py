@@ -10,8 +10,8 @@ ROUTES = {
 }
 
 
-def halloween_critters():
-    """Sends the Halloween theme's mouse and bat across the screen at random times."""
+def seasonal_critters():
+    """Sends the theme's animals (Christmas: snowball and sleigh) across the screen at random times."""
     monitor = xbmc.Monitor()
     home = xbmcgui.Window(10000)
     now = time.monotonic()
@@ -19,7 +19,8 @@ def halloween_critters():
     stop = {}
     while not monitor.waitForAbort(1):
         active = xbmc.getCondVisibility(
-            "String.IsEqual(Skin.CurrentTheme,Halloween) + !Player.HasVideo + !System.ScreenSaverActive"
+            "[String.IsEqual(Skin.CurrentTheme,Halloween) | String.IsEqual(Skin.CurrentTheme,Christmas)]"
+            " + !Player.HasVideo + !System.ScreenSaverActive"
         )
         now = time.monotonic()
         for name, (duration, shortest, longest) in CRITTERS.items():

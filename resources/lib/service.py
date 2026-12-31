@@ -136,9 +136,9 @@ except Exception as error:
     logger("###FENtastic: Unable to load search history: %s" % error, 3)
 
 try:
-    from modules.seasonal import halloween_critters
+    from modules.seasonal import seasonal_critters
 
-    Thread(target=halloween_critters).start()
+    Thread(target=seasonal_critters).start()
 except Exception as error:
     logger("###FENtastic: Unable to start seasonal effects: %s" % error, 3)
 
