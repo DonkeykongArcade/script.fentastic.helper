@@ -11,7 +11,7 @@ ROUTES = {
 
 
 def seasonal_critters():
-    """Sends the theme's animals (Christmas: snowball and sleigh, Summer: dandelion and bees) across the screen at random times."""
+    """Sends the theme's animals (Christmas: snowball and sleigh, Summer: squirrel and bees, Cats: yarn chase and balloon cat) across the screen at random times."""
     monitor = xbmc.Monitor()
     home = xbmcgui.Window(10000)
     now = time.monotonic()
@@ -19,7 +19,7 @@ def seasonal_critters():
     stop = {}
     while not monitor.waitForAbort(1):
         active = xbmc.getCondVisibility(
-            "[String.IsEqual(Skin.CurrentTheme,Halloween) | String.IsEqual(Skin.CurrentTheme,Christmas) | String.IsEqual(Skin.CurrentTheme,Summer)]"
+            "[String.IsEqual(Skin.CurrentTheme,Halloween) | String.IsEqual(Skin.CurrentTheme,Christmas) | String.IsEqual(Skin.CurrentTheme,Summer) | String.IsEqual(Skin.CurrentTheme,Cats)]"
             " + !Player.HasVideo + !System.ScreenSaverActive"
         )
         now = time.monotonic()
