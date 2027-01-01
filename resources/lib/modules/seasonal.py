@@ -2,7 +2,7 @@ import random, time
 import xbmc, xbmcgui
 
 # name: (seconds on screen, shortest pause, longest pause)
-CRITTERS = {"mouse": (6, 20, 70), "bat": (7, 15, 50)}
+CRITTERS = {"mouse": (11, 20, 70), "bat": (7, 15, 50)}
 # the values the skin has an animation for; the bat has four flight paths
 ROUTES = {
     "mouse": ("left", "right"),
@@ -11,7 +11,7 @@ ROUTES = {
 
 
 def seasonal_critters():
-    """Sends the theme's animals (Christmas: snowball and sleigh) across the screen at random times."""
+    """Sends the theme's animals (Christmas: snowball and sleigh, Summer: dandelion and bees) across the screen at random times."""
     monitor = xbmc.Monitor()
     home = xbmcgui.Window(10000)
     now = time.monotonic()
@@ -19,7 +19,7 @@ def seasonal_critters():
     stop = {}
     while not monitor.waitForAbort(1):
         active = xbmc.getCondVisibility(
-            "[String.IsEqual(Skin.CurrentTheme,Halloween) | String.IsEqual(Skin.CurrentTheme,Christmas)]"
+            "[String.IsEqual(Skin.CurrentTheme,Halloween) | String.IsEqual(Skin.CurrentTheme,Christmas) | String.IsEqual(Skin.CurrentTheme,Summer)]"
             " + !Player.HasVideo + !System.ScreenSaverActive"
         )
         now = time.monotonic()
